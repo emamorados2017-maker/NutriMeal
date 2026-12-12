@@ -44,6 +44,8 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--ln);white-s
 :root,:root:not([data-theme="light"]),:root[data-theme="dark"]{--acbg:color-mix(in srgb,var(--ac) 14%,var(--sf))}
 .sw{width:32px;height:32px;border-radius:50%;border:2px solid var(--ln);cursor:pointer;padding:0}.sw.on{outline:2px solid var(--tx);outline-offset:2px}
 input[type=color]{padding:2px;width:44px;height:34px}
+body{background-size:cover;background-position:center;background-attachment:fixed}
+body.bgimg main{background:color-mix(in srgb,var(--bg) 90%,transparent);border-radius:12px;margin-top:14px;margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -59,7 +61,7 @@ const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+d.getMonth()+'-'+d.g
 const hh=t=>new Date(t).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
 const ff=t=>new Date(t).toLocaleString('es',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const COL=['#0f6e56','#534ab7','#993c1d','#185fa5','#854f0b','#993556'];
-let S,view='t',tab='r',logged=false,foto='',per='hoy',busq='',lastRes='',editId=0,gf='';
+let S,view='t',tab='r',logged=false,foto='',per='hoy',busq='',lastRes='',editId=0,gf='',rt='res',rd='';
 
 function seed(){
  const G=['Ventas','Administración','Limpieza','Operaciones','Finanzas'];
@@ -84,6 +86,7 @@ function applyTema(){
  t.bg&&!dark?st.setProperty('--bg',t.bg):st.removeProperty('--bg');
  const h=getComputedStyle(r).getPropertyValue('--ac').trim().replace('#',''),c=h.length===6?[0,2,4].map(i=>parseInt(h.substr(i,2),16)):[255,255,255];
  st.setProperty('--on',(.299*c[0]+.587*c[1]+.114*c[2])>150?'#1a1a18':'#fff');
+ document.body.style.backgroundImage=t.img?`url("${t.img}")`:'';document.body.classList.toggle('bgimg',!!t.img);
 }
 applyTema();
 
@@ -124,7 +127,7 @@ function vTaq(){return `<section class="card"><h2>Control de acceso</h2><label f
 <div class="row"><input id="c" autocomplete="off" placeholder="Ej.: EMP-102"><button class="btn p" data-a="in">Registrar entrada</button><button class="btn" data-a="out">Registrar salida</button></div>
 <p class="hint">Para probar: EMP-101 a EMP-108. EMP-101 ya comió hoy (sirve para ver un rechazo) y EMP-107 está inactivo.</p></section>
 <div id="res">${lastRes}</div>
-<section class="card"><h2>En el comedor ahora: <span id="af">0</span></h2><div id="afl" class="muted"></div></section>`}
+`}
 
 function vLogin(){return `<section class="card" style="max-width:380px"><h2>Acceso administrativo</h2>
 <label for="u">Usuario</label><input id="u" autocomplete="off"><label for="p">Contraseña</label><input id="p" type="password">
@@ -149,18 +152,43 @@ function secs(r){return [
  sec('Consumo por día',['Fecha','Comidas','Trabajadores únicos'],r.dias,[190,130,130]),
  sec('Trabajadores con mayor uso',['Nombre','Gerencia','Comidas'],r.top,[190,130,90]),
  sec('Trabajadores con menor uso',['Nombre','Gerencia','Comidas'],r.low,[190,130,90]),
- sec('Horas de mayor afluencia',['Hora','Accesos'],r.hs.map((n,i)=>[(i+6)+':00',n]),[190,130]),
+ Object.assign(sec('Horas de mayor afluencia',['Hora','Accesos'],r.hs.map((n,i)=>[(i+6)+':00',n]),[190,130]),{hs:r.hs}),
  sec('Accesos rechazados',['Fecha','Carnet','Motivo'],r.R.map(x=>[ff(x.ts),x.carnet,x.motivo]),[110,90,310])]}
 const perT=()=>({hoy:'Hoy','7':'Últimos 7 días',todo:'Todo el historial'}[per]);
 const resumen=r=>[['Período',perT()],['Gerencia',gf||'Todas'],['Comidas servidas',r.tot],['Trabajadores únicos',r.uniq],['Accesos rechazados',r.R.length],['Generado',ff(Date.now())]];
 const tbl=s=>`<section class="card"><h2>${s.h}</h2><div class="tw"><table><tr>${s.c.map(h=>`<th>${h}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${s.c.length}" class="muted">Sin datos en este período.</td></tr>`}</table></div></section>`;
+const hoyISO=()=>{const t=new Date();return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())},WK=id=>S.workers.find(w=>w.id===id)||{};
+function build(){
+ const now=ff(Date.now());
+ if(rt==='trab'){const W=S.workers;return {t:'Todos los trabajadores',f:'trabajadores',res:[['Total de trabajadores',W.length],['Activos',W.filter(w=>w.activo).length],['Inactivos',W.filter(w=>!w.activo).length],['Generado',now]],
+  secs:[sec('Datos de los trabajadores',['Carnet','Nombre','Gerencia','Cargo','Cédula','Teléfono','Estado','Correo','Sede','Fecha de ingreso','Comidas totales','Notas'],W.map(w=>[w.carnet,w.nombre,w.gerencia,w.cargo,w.cedula||'',w.tel||'',w.activo?'Activo':'Inactivo',w.correo||'',w.sede||'',w.ingreso||'',S.accesos.filter(a=>a.wid===w.id).length,w.notas||'']),[52,100,80,90,62,66,44])]}}
+ if(rt==='dia'){
+  const iso=rd||hoyISO(),d=new Date(iso+'T12:00:00'),k=dk(d),A=S.accesos.filter(a=>dk(a.ts)===k).sort((x,y)=>x.ts-y.ts),R=S.rechazos.filter(x=>dk(x.ts)===k);
+  const ger=S.gerencias.map(g=>{const x=A.filter(a=>a.gerencia===g);return [g,new Set(x.map(a=>a.wid)).size,x.length]}).filter(x=>x[2]),un=new Set(A.map(a=>a.wid)).size;
+  return {t:'Reporte detallado del día '+dstr(d),f:'dia_'+iso,res:[['Fecha',dstr(d)],['Comidas servidas',A.length],['Trabajadores únicos',un],['Gerencias que asistieron',ger.length],['Accesos rechazados',R.length],['Generado',now]],
+   secs:[sec('Gerencias que asistieron y comidas servidas',['Gerencia','Trabajadores únicos','Comidas servidas'],[...ger,['TOTAL',un,A.length]],[190,150,150]),
+   sec('Detalle de accesos del día',['Entrada','Salida','Carnet','Nombre','Gerencia'],A.map(a=>[hh(a.ts),a.out?hh(a.out):'-',WK(a.wid).carnet||'',WK(a.wid).nombre||'',a.gerencia]),[55,55,70,170,140]),
+   sec('Accesos rechazados del día',['Hora','Carnet','Motivo'],R.map(x=>[hh(x.ts),x.carnet,x.motivo]),[55,80,330])]}}
+ if(rt==='ger'){
+  if(!gf)gf=S.gerencias[0];
+  const g=gf,r=rep(),W=S.workers.filter(w=>w.gerencia===g);
+  return {t:'Reporte de la gerencia '+g,f:'gerencia_'+g,res:[['Gerencia',g],['Período',perT()],['Trabajadores registrados',W.length],['Trabajadores activos',W.filter(w=>w.activo).length],['Comidas servidas',r.tot],['Trabajadores que usaron el comedor',r.uniq],['Generado',now]],
+   secs:[sec('Trabajadores de la gerencia',['Nombre','Cargo','Estado','Comidas en el período'],W.map(w=>[w.nombre,w.cargo,w.activo?'Activo':'Inactivo',r.A.filter(a=>a.wid===w.id).length]),[170,150,70,110]),
+   sec('Consumo por día',['Fecha','Comidas','Trabajadores únicos'],r.dias,[190,130,130]),
+   sec('Detalle de accesos',['Fecha','Entrada','Nombre'],r.A.slice().sort((x,y)=>x.ts-y.ts).map(a=>[dstr(a.ts),hh(a.ts),WK(a.wid).nombre||'']),[110,80,250])]}}
+ const r=rep();return {t:'Reporte general',f:'general_'+per,res:resumen(r),secs:secs(r)}}
+const chart=x=>{const hm=Math.max(1,...x.hs);return `<section class="card"><h2>${x.h}</h2><div class="chart">${x.hs.map((n,i)=>`<div class="bc" title="${n} accesos"><i style="height:${Math.round(n/hm*100)}%"></i><small>${i+6}</small></div>`).join('')}</div></section>`};
 function vRep(){
- const r=rep(),hm=Math.max(1,...r.hs);
- return `<div class="row" style="margin-bottom:12px"><label for="per" style="margin:0">Período:</label><select id="per"><option value="hoy"${per==='hoy'?' selected':''}>Hoy</option><option value="7"${per==='7'?' selected':''}>Últimos 7 días</option><option value="todo"${per==='todo'?' selected':''}>Todo</option></select>
-<label for="gf" style="margin:0">Gerencia:</label><select id="gf"><option value="">Todas</option>${S.gerencias.map(g=>`<option${g===gf?' selected':''}>${esc(g)}</option>`).join('')}</select>
-<span style="flex:1"></span><button class="btn p" data-a="xls">Descargar Excel</button><button class="btn p" data-a="pdf">Descargar PDF</button></div>
-<div class="stats"><div class="stat"><b>${r.tot}</b><span>Comidas servidas</span></div><div class="stat"><b>${r.uniq}</b><span>Trabajadores únicos</span></div><div class="stat"><b>${r.R.length}</b><span>Accesos rechazados</span></div><div class="stat"><b>${S.accesos.filter(a=>!a.out).length}</b><span>En el comedor ahora</span></div></div>`
- +secs(r).map(x=>x.h.startsWith('Horas')?`<section class="card"><h2>${x.h}</h2><div class="chart">${r.hs.map((n,i)=>`<div class="bc" title="${n} accesos"><i style="height:${Math.round(n/hm*100)}%"></i><small>${i+6}</small></div>`).join('')}</div></section>`:tbl(x)).join('')}
+ const b=build(),K=[['res','Resumen general'],['trab','Todos los trabajadores'],['dia','Detallado del día'],['ger','Por gerencia']],
+  pS=`<label for="per" style="margin:0">Período:</label><select id="per"><option value="hoy"${per==='hoy'?' selected':''}>Hoy</option><option value="7"${per==='7'?' selected':''}>Últimos 7 días</option><option value="todo"${per==='todo'?' selected':''}>Todo</option></select>`,
+  gS=all=>`<label for="gf" style="margin:0">Gerencia:</label><select id="gf">${all?'<option value="">Todas</option>':''}${S.gerencias.map(g=>`<option${g===gf?' selected':''}>${esc(g)}</option>`).join('')}</select>`,
+  st=b.res.filter(x=>typeof x[1]==='number');
+ return `<div class="row" style="margin-bottom:12px"><label for="tr" style="margin:0">Reporte:</label><select id="tr">${K.map(x=>`<option value="${x[0]}"${rt===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select>`
+ +(rt==='dia'?`<label for="rd" style="margin:0">Fecha:</label><input id="rd" type="date" value="${rd||hoyISO()}">`:'')
+ +(rt==='res'||rt==='ger'?pS:'')+(rt==='res'?gS(1):rt==='ger'?gS(0):'')
+ +`<span style="flex:1"></span><button class="btn p" data-a="xls">Descargar Excel</button><button class="btn p" data-a="pdf">Descargar PDF</button></div>
+<h2 style="margin:0 0 10px">${esc(b.t)}</h2><div class="stats">${st.map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>`
+ +b.secs.map(x=>x.hs?chart(x):tbl(x)).join('')}
 
 // ---- exportación (sin librerías externas)
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
@@ -191,7 +219,7 @@ function pdf(title,secs){
  const nl=n=>{y-=n;if(y<50){pg.push(c);c='';y=800}};
  c+=T(title,40,y,1,16);nl(28);
  secs.forEach(s=>{nl(6);c+=T(s.h,40,y,1,11);nl(16);
-  [s.c,...s.rows].forEach((r,i)=>{let x=40;r.forEach((v,j)=>{c+=T(String(v).slice(0,Math.floor(s.w[j]/4.6)),x,y,i===0,9);x+=s.w[j]});nl(13)})});
+  [s.c,...s.rows].forEach((r,i)=>{let x=40;r.slice(0,s.w.length).forEach((v,j)=>{c+=T(String(v).slice(0,Math.floor(s.w[j]/4.6)),x,y,i===0,9);x+=s.w[j]});nl(13)})});
  pg.push(c);
  const o=[];o[1]='<</Type/Catalog/Pages 2 0 R>>';
  o[2]=`<</Type/Pages/Kids[${pg.map((_,i)=>(5+i*2)+' 0 R').join(' ')}]/Count ${pg.length}>>`;
@@ -216,8 +244,9 @@ const AC=['#0f6e56','#185fa5','#534ab7','#c2571a','#a32d2d','#444441'],BGS=['','
 function vAp(){const t=S.tema;return `<section class="card" style="max-width:520px"><h2>Apariencia de la página</h2>
 <label>Color principal</label><div class="row">${AC.map(c=>`<button class="sw${t.ac===c?' on':''}" style="background:${c}" data-a="ac" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input id="acp" type="color" value="${t.ac||'#0f6e56'}" aria-label="Elegir otro color"></div>
 <label>Color de fondo (modo claro)</label><div class="row">${BGS.map(c=>`<button class="sw${t.bg===c?' on':''}" style="background:${c||'var(--sf)'}" data-a="bg" data-c="${c}" aria-label="Fondo ${c||'predeterminado'}"></button>`).join('')}</div>
+<label for="bgf">Imagen de fondo</label><div class="row"><input id="bgf" type="file" accept="image/*"><button class="btn s" data-a="bgx">Quitar imagen</button></div>
 <label for="md">Modo</label><select id="md"><option value="auto"${t.modo==='auto'?' selected':''}>Automático (según el dispositivo)</option><option value="light"${t.modo==='light'?' selected':''}>Claro</option><option value="dark"${t.modo==='dark'?' selected':''}>Oscuro</option></select>
-<div class="row" style="margin-top:12px"><button class="btn" data-a="tema0">Restablecer colores</button></div><p class="hint">Los colores se aplican a toda la página y se guardan en este navegador.</p></section>`}
+<div class="row" style="margin-top:12px"><button class="btn" data-a="tema0">Restablecer apariencia</button></div><p class="hint">Los colores y la imagen se aplican a toda la página y se guardan en este navegador.</p></section>`}
 function vTrab(){const ew=editId&&S.workers.find(x=>x.id===editId);return (ew?vEdit(ew):'')+`<section class="card"><h2>Registrar trabajador</h2><div class="grid">
 <div><label for="nc">Carnet</label><input id="nc" style="width:100%"></div><div><label for="nn">Nombre completo</label><input id="nn" style="width:100%"></div>
 <div><label for="ng">Gerencia</label><select id="ng" style="width:100%">${S.gerencias.map(g=>`<option>${esc(g)}</option>`).join('')}</select></div>
@@ -263,9 +292,10 @@ const act={
  },
  ac(b){S.tema.ac=b.dataset.c;aplT('color principal '+b.dataset.c)},
  bg(b){S.tema.bg=b.dataset.c;aplT('color de fondo '+(b.dataset.c||'predeterminado'))},
- tema0(){S.tema={ac:'',bg:'',modo:'auto'};aplT('colores restablecidos')},
- xls(){const r=rep();dl(xlsx([{n:'Resumen',r:[['NutriMeal · Reporte de comedor'],[],...resumen(r)]},...secs(r).map(x=>({n:x.h,r:[x.c,...x.rows]}))]),'nutrimeal_reporte_'+per+'.xlsx')},
- pdf(){const r=rep();dl(pdf('NutriMeal · Reporte de comedor',[sec('Resumen',['Dato','Valor'],resumen(r),[190,200]),...secs(r)]),'nutrimeal_reporte_'+per+'.pdf')},
+ tema0(){S.tema={ac:'',bg:'',modo:'auto',img:''};aplT('apariencia restablecida')},
+ xls(){const b=build(),nm=t=>t.replace(/[\\\/?*\[\]:]/g,'').slice(0,31);dl(xlsx([{n:'Resumen',r:[['NutriMeal · '+b.t],[],...b.res]},...b.secs.map(x=>({n:nm(x.h),r:[x.c,...x.rows]}))]),'nutrimeal_reporte_'+b.f.replace(/[^\w-]+/g,'_')+'.xlsx')},
+ pdf(){const b=build();dl(pdf('NutriMeal · '+b.t,[sec('Resumen',['Dato','Valor'],b.res,[190,300]),...b.secs]),'nutrimeal_reporte_'+b.f.replace(/[^\w-]+/g,'_')+'.pdf')},
+ bgx(){S.tema.img='';aplT('imagen de fondo quitada')},
  view(b){view=b.dataset.v;render()},
  in:entrada,out:salida,
  login(){if($('#u').value.trim()==='admin'&&$('#p').value==='admin123'){logged=true;render()}else say('#lm','Usuario o contraseña incorrectos.',1)},
@@ -292,6 +322,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&
 document.addEventListener('change',e=>{
  if(e.target.id==='per')act.per(e.target);
  if(e.target.id==='gf'){gf=e.target.value;render()}
+ if(e.target.id==='tr'){rt=e.target.value;if(rt==='ger'&&!gf)gf=S.gerencias[0];if(rt==='res')gf='';render()}
+ if(e.target.id==='rd'){rd=e.target.value;render()}
+ if(e.target.id==='bgf'&&e.target.files[0]){const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1280/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);S.tema.img=c.toDataURL('image/jpeg',.7);aplT('imagen de fondo')};im.src=fr.result};fr.readAsDataURL(e.target.files[0])}
  if(e.target.id==='acp'){S.tema.ac=e.target.value;aplT('color principal '+e.target.value)}
  if(e.target.id==='md'){S.tema.modo=e.target.value;aplT('modo '+e.target.value)}
  if(e.target.id==='nf'&&e.target.files[0]){
